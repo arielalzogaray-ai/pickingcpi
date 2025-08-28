@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Picking â€” Offline</title>
+  <style>
+    :root{
+      --bg:#071018; --panel:#0f2947; --panel-2:#081a2f;
+      --text:#e7eef8; --muted:#9fb4cf; --btn:#13283f; --active:#14365c; --avatar:#9fb4cf;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial}
+    a{color:inherit;text-decoration:none}
+    .app{display:flex;min-height:100dvh}
+    .sidebar{width:240px;min-width:240px;background:var(--panel-2);display:flex;flex-direction:column;transition:width .2s}
+    .shell{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--panel)}
+    .topbar{height:48px;display:flex;align-items:center;gap:12px;padding:0 12px;background:var(--panel)}
+    .btn-toggle{width:40px;height:40px;background:var(--btn);color:#fff;border-radius:10px;display:grid;place-items:center}
+    .btn-toggle .icon{width:20px;height:20px}
+    .breadcrumb{font-size:13px;color:var(--muted)} .crumb{display:none}
+    .menu{padding:12px}
+    .item{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;color:rgba(255,255,255,.92)}
+    .item .icon{width:20px;height:20px}
+    .item:hover{background-color:rgba(255,255,255,.06)}
+    .item .label{white-space:nowrap}
+    body:not(:has(section:target)) .menu a[href="#picking"], body:has(#picking:target) .menu a[href="#picking"],
+    body:has(#auditoria:target) .menu a[href="#auditoria"], body:has(#dashboard:target) .menu a[href="#dashboard"],
+    body:has(#archivos:target) .menu a[href="#archivos"]{position:relative}
+    body:not(:has(section:target)) .menu a[href="#picking"], body:has(#picking:target) .menu a[href="#picking"]{background:var(--active)}
+    body:has(#auditoria:target) .menu a[href="#auditoria"]{background:var(--active)}
+    body:has(#dashboard:target) .menu a[href="#dashboard"]{background:var(--active)}
+    body:has(#archivos:target) .menu a[href="#archivos"]{background:var(--active)}
+    .sidebar-footer{margin-top:auto;padding:12px}
+    .user-label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+    .user-input{width:100%;height:36px;background:rgba(255,255,255,.05);border:0;border-radius:10px;padding:0 10px;color:var(--text)}
+    .profile{display:flex;align-items:center;gap:10px;margin-top:10px}
+    .avatar{width:32px;height:32px;border-radius:999px;background:var(--avatar);color:#081a2f;display:grid;place-items:center;font-weight:700}
+    .user-name{font-size:13px;color:var(--text)}
+    .content{flex:1;min-height:0;overflow:auto}
+    .view{display:none;padding:16px}
+    body:not(:has(section:target)) #picking{display:block}
+    #picking:target,#auditoria:target,#dashboard:target,#archivos:target{display:block}
+    body:not(:has(section:target)) .crumb[data-for="picking"],
+    body:has(#picking:target) .crumb[data-for="picking"],
+    body:has(#auditoria:target) .crumb[data-for="auditoria"],
+    body:has(#dashboard:target) .crumb[data-for="dashboard"],
+    body:has(#archivos:target) .crumb[data-for="archivos"]{display:inline}
+    .collapsed .sidebar{width:72px;min-width:72px}
+    .collapsed .item .label{display:none}
+    .collapsed .user-input,.collapsed .user-name{display:none}
+    .collapsed .sidebar-footer{padding:12px 8px}
+    .icon line,.icon path,.icon rect,.icon circle,.icon polyline,.icon polygon{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+    .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+    .btn{height:44px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.06);color:var(--text);border:0;display:inline-flex;align-items:center;gap:10px}
+    .btn[disabled]{opacity:.5;pointer-events:none}
+    .btn.primary{background:var(--btn)}
+    .btn .icon{width:14px;height:14px}
+    .btn .icon *{stroke-width:1.25}
+    .hidden{position:absolute;left:-9999px}
+    .status{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0 16px 0;color:var(--muted);font-size:12px}
+    .card{background:rgba(0,0,0,.12);border-radius:16px;padding:16px}
+    .table{width:100%;border-collapse:separate;border-spacing:0 6px}
+    .table th{font-weight:600;color:var(--muted);text-align:left;padding:6px 8px}
+    .table td{padding:10px 12px;background:rgba(255,255,255,.04)}
+    .row{border-radius:12px;overflow:hidden}
+    .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:rgba(255,255,255,.08)}
+    .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+    .kpi{background:rgba(0,0,0,.12);border-radius:12px;padding:12px}
+    .kpi .v{font-size:20px;font-weight:700}
+    .kpi .l{color:var(--muted);font-size:12px}
+    .toast{position:fixed;right:12px;bottom:12px;z-index:50;max-width:60ch}
+    .toast .t{background:rgba(0,0,0,.7);color:#fff;padding:10px 12px;border-radius:10px;margin-top:8px;font-size:13px}
+    @media (max-width: 900px){
+      .actions{flex-direction:column;align-items:stretch;gap:12px}
+      .actions .btn{width:100%;justify-content:center}
+      .kpis{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body class="app">
+  <aside class="sidebar">
+    <nav class="menu" aria-label="Principal">
+      <a class="item" href="#picking" title="Picking">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h6m-5 4h4M8 13h2m0 4h2"/><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 3v2m6-2v2"/></svg>
+        <span class="label">Picking</span>
+      </a>
+      <a class="item" href="#auditoria" title="AuditorÃ­a">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 5-3.5 7.5-7 9-3.5-1.5-7-4-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+        <span class="label">AuditorÃ­a</span>
+      </a>
+      <a class="item" href="#dashboard" title="Dashboard">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16"/><rect x="6" y="10" width="3" height="7" rx="1"/><rect x="11" y="7" width="3" height="10" rx="1"/><rect x="16" y="12" width="3" height="5" rx="1"/></svg>
+        <span class="label">Dashboard</span>
+      </a>
+      <a class="item" href="#archivos" title="Archivos">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+        <span class="label">Archivos</span>
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <label class="user-label" for="user">Usuario</label>
+      <input id="user" class="user-input" type="text" placeholder="Nombre Apellido">
+      <div class="profile">
+        <div class="avatar" title="Iniciales">AA</div>
+        <div class="user-name">Nombre Apellido</div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="shell">
+    <header class="topbar" role="banner">
+      <button class="btn-toggle" aria-pressed="false" title="Ocultar barra">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="breadcrumb" aria-label="Ruta">
+        <span class="crumb" data-for="picking">Inicio / Picking</span>
+        <span class="crumb" data-for="auditoria">Inicio / AuditorÃ­a</span>
+        <span class="crumb" data-for="dashboard">Inicio / Dashboard</span>
+        <span class="crumb" data-for="archivos">Inicio / Archivos</span>
+      </div>
+    </header>
+
+    <main class="content" role="main">
+      <!-- PICKING -->
+      <section id="picking" class="view" aria-labelledby="h-picking">
+        <h1 id="h-picking">Picking</h1>
+
+        <div class="card" id="pick-panel">
+          <div class="actions" role="group" aria-label="UbicaciÃ³n actual" style="gap:16px">
+            <div>
+              <div style="font-size:12px;color:var(--muted)">UbicaciÃ³n actual</div>
+              <div id="pick-ubic-actual" style="font-size:22px;font-weight:700">â€”</div>
+            </div>
+            <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap">
+              <div>
+                <div style="font-size:12px;color:var(--muted)">Pendientes en ubicaciÃ³n</div>
+                <div id="pick-pend-total" style="font-size:20px;font-weight:700">0</div>
+              </div>
+              <div style="display:flex;gap:10px;font-size:12px;color:var(--muted)">
+                <div>EE: <span id="pick-pend-ee">0</span></div>
+                <div>CM: <span id="pick-pend-cm">0</span></div>
+                <div>SP: <span id="pick-pend-sp">0</span></div>
+                <div>RD: <span id="pick-pend-rd">0</span></div>
+              </div>
+            </div>
+            <button id="btn-next-ubic" class="btn" title="Siguiente ubicaciÃ³n">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+              <span>Siguiente ubicaciÃ³n</span>
+            </button>
+          </div>
+
+          <div class="actions" role="group" aria-label="Ingreso TYT">
+            <input id="tyt-input" type="text" placeholder="IngresÃ¡ TYT y Enter" class="user-input" style="max-width:360px;height:44px">
+          </div>
+          <div class="status" id="pick-status" aria-live="polite"></div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3 style="margin:0 0 8px 0">Hoja de ruta</h3>
+          <div style="overflow:auto;">
+            <table class="table" aria-label="Hoja de ruta por ubicaciÃ³n">
+              <thead>
+                <tr><th>UbicaciÃ³n</th><th>Total</th><th>EE</th><th>CM</th><th>SP</th><th>RD</th><th>Pendiente</th></tr>
+              </thead>
+              <tbody id="ruta-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <p style="color:var(--muted);margin-top:8px">CargÃ¡ el XLS de Picking en â€œArchivosâ€. Orden: UBICACION ascendente.</p>
+      </section>
+
+      <!-- AUDITORIA -->
+      <section id="auditoria" class="view" aria-labelledby="h-auditoria">
+        <h1 id="h-auditoria">AuditorÃ­a</h1>
+        <div class="card">
+          <div class="actions" role="group">
+            <button id="btn-refresh-aud" class="btn"><span>Actualizar</span></button>
+            <button id="btn-dl-aud" class="btn" disabled><span>Descargar auditorÃ­a</span></button>
+          </div>
+          <div class="kpis">
+            <div class="kpi"><div class="v" id="aud-count">0</div><div class="l">Escaneados no listados</div></div>
+            <div class="kpi"><div class="v" id="aud-en-stock">0</div><div class="l">Aparecen en stock</div></div>
+          </div>
+          <div style="overflow:auto;">
+            <table class="table" aria-label="Comparativo escaneados vs stock">
+              <thead><tr><th>TYT</th><th>Ubic. escaneada</th><th>Ubic. stock</th><th>Estado</th></tr></thead>
+              <tbody id="aud-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- DASHBOARD -->
+      <section id="dashboard" class="view" aria-labelledby="h-dashboard">
+        <h1 id="h-dashboard">Dashboard</h1>
+        <div class="kpis">
+          <div class="kpi"><div class="v" id="k-picking">0</div><div class="l">LÃ­neas de Picking</div></div>
+          <div class="kpi"><div class="v" id="k-stock">0</div><div class="l">LÃ­neas de Stock</div></div>
+          <div class="kpi"><div class="v" id="k-scans">0</div><div class="l">Escaneos Ãºnicos</div></div>
+          <div class="kpi"><div class="v" id="k-nolist">0</div><div class="l">Escaneados no listados</div></div>
+          <div class="kpi"><div class="v" id="k-ok">0</div><div class="l">Coinciden con Picking</div></div>
+          <div class="kpi"><div class="v" id="k-mis">0</div><div class="l">Mal ubicadas</div></div>
+          <div class="kpi"><div class="v" id="k-missing">0</div><div class="l">Faltantes del Picking</div></div>
+        </div>
+      </section>
+
+      <!-- ARCHIVOS -->
+      <section id="archivos" class="view" aria-labelledby="h-archivos">
+        <h1 id="h-archivos">Archivos</h1>
+        <div class="card">
+          <div class="actions" role="group" aria-label="Subir">
+            <label class="btn primary" title="ElegÃ­ un archivo .xls">
+              <input id="file-picking" class="hidden" type="file" accept=".xls" />
+              <span>Seleccionar Picking</span>
+            </label>
+            <label class="btn" title="SoltÃ¡ aquÃ­ un .xls">
+              <input id="file-stock" class="hidden" type="file" accept=".xls" />
+              <span>Seleccionar Stock (opcional)</span>
+            </label>
+          </div>
+          <div class="actions" role="group" aria-label="Descargar">
+            <button id="dl-resultado" class="btn" disabled title="Descargar resultado"><span>Descargar resultado</span></button>
+            <button id="dl-no-listados" class="btn" disabled title="Descargar escaneados no listados"><span>Descargar escaneados no listados</span></button>
+            <button id="dl-mal-ubicadas" class="btn" disabled title="Descargar mal ubicadas"><span>Descargar mal ubicadas</span></button>
+          </div>
+          <div class="status">
+            <div id="status-picking">Picking: sin cargar</div>
+            <div id="status-stock">Stock: opcional</div>
+            <div id="status-escaneos">Escaneos: se usan los guardados</div>
+          </div>
+        </div>
+        <div id="toast" class="toast" aria-live="polite" aria-atomic="true"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded',()=>{
+      const body=document.body;
+      const toggle=document.querySelector('.btn-toggle');
+      const keyCollapsed='sidebarCollapsed';
+      toggle.addEventListener('click',()=>{
+        const isCollapsed=body.classList.toggle('collapsed');
+        localStorage.setItem(keyCollapsed, isCollapsed?'1':'0');
+        toggle.setAttribute('aria-pressed', String(isCollapsed));
+      });
+      if(localStorage.getItem(keyCollapsed)==='1'){ body.classList.add('collapsed'); toggle.setAttribute('aria-pressed','true'); }
+      document.addEventListener('keydown',(e)=>{
+        const tag=(e.target.tagName||'').toLowerCase(); if(tag==='input'||tag==='textarea') return;
+        if(e.key.toLowerCase()==='s'){e.preventDefault();toggle.click();}
+        if(['1','2','3','4'].includes(e.key)){ e.preventDefault(); const ids=['#picking','#auditoria','#dashboard','#archivos']; location.hash=ids[Number(e.key)-1]; }
+      });
+
+      // Usuario
+      const input=document.getElementById('user');
+      const nameEl=document.querySelector('.user-name');
+      const avatar=document.querySelector('.sidebar .avatar');
+      const keyUser='userName';
+      const stripAcc=(s)=> s.normalize('NFD').split('').filter(ch=>{const c=ch.charCodeAt(0);return !(c>=0x300 && c<=0x36F)}).join('');
+      const initials=(name)=>{ if(!name) return '?'; const t=stripAcc(name).trim().split(' ').filter(Boolean); if(t.length===1) return (t[0][0]||'?').toUpperCase(); return (t[0][0]+t[t.length-1][0]).toUpperCase(); };
+      const renderUser=(name)=>{ const display=name&&name.trim()?name.trim():'Invitado'; input.value=name||''; nameEl.textContent=display; const ini=initials(name); avatar.textContent=ini; avatar.title=display; };
+      renderUser(localStorage.getItem(keyUser));
+      input.addEventListener('change',()=>{ const v=input.value.trim(); localStorage.setItem(keyUser,v); renderUser(v); });
+
+      const $=s=>document.querySelector(s); const toastBox=$('#toast');
+      function showToast(msg){ if(!toastBox) return alert(msg); const t=document.createElement('div'); t.className='t'; t.textContent=msg; toastBox.appendChild(t); setTimeout(()=>t.remove(),3500); }
+      const clean=s=>(s||'').toString().trim(); const norm=s=>clean(s).toUpperCase();
+      function parseTableHTML(txt){ try{ const doc=new DOMParser().parseFromString(txt,'text/html'); const table=doc.querySelector('table'); if(!table) return null; return [...table.querySelectorAll('tr')].map(tr=>[...tr.children].map(td=>clean(td.textContent))); }catch(e){return null} }
+      function parseDelimited(txt){ const lines=txt.split(/\\r?\\n/).filter(Boolean); if(lines.length===0) return null; const sep=(lines[0].includes('\\t'))?'\\t':(lines[0].includes(';')?';':','); return lines.map(l=>l.split(sep).map(v=>clean(v))); }
+      function ensureHeaders(rows){ if(!rows||rows.length===0) return 'Archivo vacÃ­o'; const h0=norm(rows[0][0]||''); const h1=norm(rows[0][1]||''); if(h0==='TYT' && h1==='UBICACION') return null; return 'Encabezados invÃ¡lidos. Deben ser: TYT | UBICACION'; }
+      function rowsToMap(rows){ const map=new Map(); for(let i=1;i<rows.length;i++){ const t=norm(rows[i][0]||''); const u=norm(rows[i][1]||''); if(t) map.set(t,u); } return map; }
+      function loadScans(){ try{ const arr=JSON.parse(localStorage.getItem('scanLog')||'[]'); const by=new Map(); for(const it of arr){ const t=norm(it.tyt); const u=norm(it.ubic); const ts=Number(it.ts)||0; const prev=by.get(t); if(!t) continue; if(!prev||ts>(prev.ts||0)) by.set(t,{u,ts}); } const out=new Map(); for(const [t,info] of by) out.set(t,info.u); return out; }catch(e){return new Map()} }
+      function makeXLSBlob(rows){ const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); let h='<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><table><tr><td>TYT</td><td>UBICACION</td></tr>'; h+=rows.map(r=>'<tr><td>'+esc(r[0]||'')+'</td><td>'+esc(r[1]||'')+'</td></tr>').join(''); h+='</table></body></html>'; return new Blob([h],{type:'application/vnd.ms-excel'}); }
+      function download(name, rows){ const blob=makeXLSBlob(rows); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),1500); }
+
+      /* ===== Data state ===== */
+      let picking=new Map(); let stock=new Map(); let scans=loadScans();
+
+      /* ===== Dashboard ===== */
+      function updateDashboard(){
+        const totalPicking=picking.size;
+        const totalStock=stock.size;
+        const totalScans=scans.size;
+        let ok=0, mis=0, missing=0, noListed=0;
+        for(const [t,ubi] of picking){
+          const s=scans.get(t);
+          if(s===undefined){ missing++; continue; }
+          if(s===ubi) ok++; else mis++;
+        }
+        for(const [t,_] of scans){ if(!picking.has(t)) noListed++; }
+        $('#k-picking').textContent=totalPicking;
+        $('#k-stock').textContent=totalStock;
+        $('#k-scans').textContent=totalScans;
+        $('#k-ok').textContent=ok;
+        $('#k-mis').textContent=mis;
+        $('#k-missing').textContent=missing;
+        $('#k-nolist').textContent=noListed;
+      }
+
+      /* ===== AuditorÃ­a mÃ­nima ===== */
+      function computeAuditoriaRows(){
+        const rows=[];
+        let enStock=0;
+        for(const [t,ubiEsc] of scans){
+          if(picking.has(t)) continue;
+          const ubiStock=stock.get(t)||'';
+          let estado='No existe en stock';
+          if(ubiStock){
+            enStock++;
+            estado = (ubiStock===ubiEsc) ? 'Coincide con stock' : ('Stock otra ubic ('+ubiStock+')');
+          }
+          rows.push([t,ubiEsc,ubiStock,estado]);
+        }
+        return {rows, enStock};
+      }
+      function renderAuditoria(){
+        const {rows,enStock}=computeAuditoriaRows();
+        const body=$('#aud-body'); body.innerHTML='';
+        for(const r of rows){
+          const tr=document.createElement('tr'); tr.className='row';
+          r.forEach((c,i)=>{ const td=document.createElement('td'); if(i===3){ const b=document.createElement('span'); b.className='badge'; b.textContent=c; td.appendChild(b);} else { td.textContent=c; } tr.appendChild(td); });
+          body.appendChild(tr);
+        }
+        $('#aud-count').textContent=rows.length;
+        $('#aud-en-stock').textContent=enStock;
+        $('#btn-dl-aud').disabled = rows.length===0;
+      }
+
+      /* ===== Status bar ===== */
+      function updateStatusBar(){
+        const sp=$('#status-picking'); if(sp) sp.textContent = picking.size?('Picking: '+picking.size+' filas'):'Picking: sin cargar';
+        const ss=$('#status-stock'); if(ss) ss.textContent = stock.size?('Stock: '+stock.size+' filas'):'Stock: opcional';
+        const se=$('#status-escaneos'); if(se) se.textContent = 'Escaneos: '+scans.size+' piezas';
+        const enabled = picking.size>0;
+        ['#dl-resultado','#dl-no-listados','#dl-mal-ubicadas'].forEach(id=>{const b=$(id); if(b) b.disabled=!enabled;});
+      }
+      function fullUpdate(){ updateStatusBar(); updateDashboard(); renderAuditoria(); }
+
+      /* ===== Picking FLOW ===== */
+      const PICK_FOUND_KEY='pickFoundOk';
+      const PICK_INDEX_KEY='pickCurrentIndex';
+      function tytPrefix(t){ return (t||'').slice(0,2).toUpperCase(); }
+      function groupByUbic(map){
+        const by={};
+        for(const [t,u] of map){
+          if(!u) continue;
+          if(!by[u]) by[u]={total:0, items:[], pref:{EE:0,CM:0,SP:0,RD:0}};
+          by[u].total++; by[u].items.push(t);
+          const p=tytPrefix(t);
+          if(by[u].pref[p]!==undefined) by[u].pref[p]++;
+        }
+        const order=Object.keys(by).sort();
+        return {by, order};
+      }
+      function loadFound(){ try{ const o=JSON.parse(localStorage.getItem(PICK_FOUND_KEY)||'{}'); return new Set(Object.keys(o)); }catch(_){return new Set()} }
+      function saveFound(set){ const o={}; for(const t of set) o[t]=1; localStorage.setItem(PICK_FOUND_KEY, JSON.stringify(o)); }
+      function loadIndex(){ const i=Number(localStorage.getItem(PICK_INDEX_KEY)||'0'); return isNaN(i)?0:i; }
+      function saveIndex(i){ localStorage.setItem(PICK_INDEX_KEY, String(i)); }
+
+      let pickGroups={by:{}, order:[]};
+      let foundOk=loadFound();
+      let currentIndex=loadIndex();
+
+      function pendingForUbic(ubic){
+        const g=pickGroups.by[ubic]; if(!g) return {total:0, pref:{EE:0,CM:0,SP:0,RD:0}, pending:0};
+        const pref={EE:0,CM:0,SP:0,RD:0}; let pend=0;
+        for(const t of g.items){
+          if(foundOk.has(t)) continue;
+          pend++; const p=tytPrefix(t); if(pref[p]!==undefined) pref[p]++;
+        }
+        return {total:g.total, pref, pending:pend};
+      }
+      function renderRuta(){
+        const tb=$('#ruta-body'); tb.innerHTML='';
+        for(const ubic of pickGroups.order){
+          const st=pendingForUbic(ubic);
+          const tr=document.createElement('tr'); tr.className='row';
+          const cells=[ubic, st.total, st.pref.EE, st.pref.CM, st.pref.SP, st.pref.RD, st.pending];
+          for(const c of cells){ const td=document.createElement('td'); td.textContent=c; tr.appendChild(td); }
+          tb.appendChild(tr);
+        }
+      }
+      function setPickStatus(kind, msg){
+        const box=$('#pick-status'); box.textContent=msg;
+        box.style.color = (kind==='ok')?'#7CFC9A':(kind==='warn'?'#F7D774':'#F79999');
+      }
+      function currentUbic(){
+        for(let k=0;k<pickGroups.order.length;k++){
+          const idx=(currentIndex+k)%pickGroups.order.length;
+          const u=pickGroups.order[idx];
+          const st=pendingForUbic(u);
+          if(st.pending>0){ currentIndex=idx; saveIndex(currentIndex); return u; }
+        }
+        return null;
+      }
+      function renderHeader(){
+        const u=currentUbic();
+        const title=$('#pick-ubic-actual');
+        if(!u){ title.textContent='Fin de Picking'; $('#pick-pend-total').textContent='0'; ['ee','cm','sp','rd'].forEach(x=>$('#pick-pend-'+x).textContent='0'); return; }
+        title.textContent=u;
+        const st=pendingForUbic(u);
+        $('#pick-pend-total').textContent=st.pending;
+        $('#pick-pend-ee').textContent=st.pref.EE;
+        $('#pick-pend-cm').textContent=st.pref.CM;
+        $('#pick-pend-sp').textContent=st.pref.SP;
+        $('#pick-pend-rd').textContent=st.pref.RD;
+      }
+      function advanceUbic(){
+        currentIndex = (currentIndex+1) % Math.max(1, pickGroups.order.length);
+        saveIndex(currentIndex); renderHeader(); renderRuta();
+      }
+      function logScan(tyt, ubic){
+        const t=norm(tyt); const u=norm(ubic||'');
+        if(!t||!u) return;
+        const arr=JSON.parse(localStorage.getItem('scanLog')||'[]');
+        arr.push({tyt:t, ubic:u, ts: Date.now()});
+        localStorage.setItem('scanLog', JSON.stringify(arr));
+        scans=loadScans();
+        fullUpdate();
+      }
+      function checkTYTEnter(){
+        const raw=$('#tyt-input').value||'';
+        const t=norm(raw);
+        if(!t){ setPickStatus('err','IngresÃ¡ un TYT.'); return; }
+        const expUbic=picking.get(t);
+        const u=currentUbic();
+        if(!u){ setPickStatus('warn','Fin de Picking'); $('#tyt-input').value=''; return; }
+
+        if(!expUbic){
+          const stockUbic=stock.get(t)||'';
+          logScan(t, u);
+          if(stockUbic && stockUbic!==u){
+            setPickStatus('warn','Encontrado mal posicionado (segÃºn Stock '+stockUbic+', actual '+u+')');
+          }else if(stockUbic && stockUbic===u){
+            setPickStatus('ok','Encontrado (en Stock y coincide con ubicaciÃ³n actual)');
+          }else{
+            setPickStatus('err','No encontrado en Picking');
+          }
+          $('#tyt-input').value=''; 
+          return;
+        }
+
+        if(expUbic!==u){
+          logScan(t, u);
+          setPickStatus('warn','Encontrado mal posicionado (esperado '+expUbic+', actual '+u+')');
+          $('#tyt-input').value=''; 
+          return;
+        }
+        if(!foundOk.has(t)){
+          foundOk.add(t); saveFound(foundOk);
+          logScan(t, u);
+          setPickStatus('ok','Encontrado');
+          if(pendingForUbic(u).pending===0){ advanceUbic(); } else { renderHeader(); }
+          renderRuta();
+        } else {
+          setPickStatus('ok','Ya estaba marcado como encontrado');
+        }
+        $('#tyt-input').value='';
+      }
+      document.getElementById('tyt-input')?.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); checkTYTEnter(); } });
+      document.getElementById('btn-next-ubic')?.addEventListener('click', ()=>{ advanceUbic(); setPickStatus('warn','Avanzaste manualmente a la siguiente ubicaciÃ³n'); });
+
+      function afterPickingLoaded(){
+        pickGroups = groupByUbic(picking);
+        if(pickGroups.order.length===0){ currentIndex=0; saveIndex(0); }
+        else{
+          const u=currentUbic();
+          if(u===null){ currentIndex=0; saveIndex(0); }
+        }
+        renderHeader(); renderRuta();
+      }
+
+      /* ===== File handling ===== */
+      async function handleFile(file, kind){
+        if(!file) return;
+        if(!file.name.toLowerCase().endsWith('.xls')){showToast('Formato no vÃ¡lido. Solo .xls'); return;}
+        const txt=await file.text().catch(()=>null);
+        if(!txt){showToast('No se pudo leer el archivo'); return;}
+        let rows = null;
+        if(txt.trim().startsWith('<')) rows=parseTableHTML(txt);
+        if(!rows) rows=parseDelimited(txt);
+        if(!rows){showToast('XLS binario no soportado. GuardÃ¡ como â€œPÃ¡gina web (.xls)â€ o texto tabulado renombrado a .xls'); return;}
+        const err=ensureHeaders(rows);
+        if(err){showToast(err); return;}
+        const map=rowsToMap(rows);
+        if(kind==='picking') { picking=map; afterPickingLoaded(); } else { stock=map; }
+        showToast('Cargado: '+file.name);
+        fullUpdate();
+      }
+      document.getElementById('file-picking')?.addEventListener('change',e=>handleFile(e.target.files[0],'picking'));
+      document.getElementById('file-stock')?.addEventListener('change',e=>handleFile(e.target.files[0],'stock'));
+
+      /* ===== Descargas ===== */
+      function buildResultado(){ const out=[]; for(const [tyt,_] of picking){ const ubiEsc=scans.get(tyt)||''; out.push([tyt,ubiEsc]); } return out; }
+      function buildNoListados(){ const out=[]; for(const [tyt,ubiEsc] of scans){ if(!picking.has(tyt)) out.push([tyt,ubiEsc]); } return out; }
+      function buildMalUbicadas(){ const out=[]; for(const [tyt,ubiEsc] of scans){ const exp=picking.get(tyt); if(exp && exp!==ubiEsc) out.push([tyt,ubiEsc]); } return out; }
+      function stamp(name){ const d=new Date(); const pad=n=>String(n).padStart(2,'0'); const tag=d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'_'+pad(d.getHours())+pad(d.getMinutes()); return tag+'_'+name+'.xls'; }
+      document.getElementById('dl-resultado')?.addEventListener('click',()=>download(stamp('Picking_resultado'), buildResultado()));
+      document.getElementById('dl-no-listados')?.addEventListener('click',()=>download(stamp('Escaneados_no_listados'), buildNoListados()));
+      document.getElementById('dl-mal-ubicadas')?.addEventListener('click',()=>download(stamp('Mal_ubicadas'), buildMalUbicadas()));
+
+      document.getElementById('btn-refresh-aud')?.addEventListener('click',()=>renderAuditoria());
+      document.getElementById('btn-dl-aud')?.addEventListener('click',()=>{
+        const {rows}=computeAuditoriaRows();
+        const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        let h='<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><table>';
+        h+='<tr><td>TYT</td><td>UBICACION</td><td>UBICACION_STOCK</td><td>ESTADO</td></tr>';
+        h+=rows.map(r=>'<tr><td>'+esc(r[0]||'')+'</td><td>'+esc(r[1]||'')+'</td><td>'+esc(r[2]||'')+'</td><td>'+esc(r[3]||'')+'</td></tr>').join('');
+        h+='</table></body></html>';
+        const blob=new Blob([h],{type:'application/vnd.ms-excel'});
+        const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=stamp('Auditoria_escaneados_vs_stock'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+      });
+
+      // Inicial
+      fullUpdate(); afterPickingLoaded();
+    });
+  </script>
+</body>
+</html>
